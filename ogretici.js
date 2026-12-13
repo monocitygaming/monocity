@@ -30,7 +30,7 @@
     7:{pz:10, n:'10 Zar Parçası', m:2000},
     8:{pp:10, n:'10 Piyon Parçası', m:2000},
     9:{it:['emo',1], n:'Emoji', m:2000},
-    10:{it:['board','brown'], n:'Ahşap Tahta', m:10000, d:200, t:10}
+    10:{it:['board','brown'], n:'Ahşap Tahta', m:10000, t:10}
   };
   function emoPick(i){ var L = (W.MONOCITY_EMOJIS || []).filter(function(e){ return e && e.price > 0 && !e.ev; }); return L[i] || L[0] || null; }
   function rwText(n){ var r = RW[n]; if(!r) return ''; var nm = r.n; if(r.it && r.it[0] === 'emo'){ var e = emoPick(r.it[1]); if(e) nm = e.e + ' Emoji'; }
@@ -381,7 +381,7 @@
   function welcome(){
     var d = st(); d.off = 1; sv(d);
     show({title:'MONOCITY\'YE HOŞ GELDİN!', no:'👋', mid:true, dim:true, block:true,
-      text:'Merhaba <b>' + esc(nick()) + '</b>! Önce ana ekranı 30 saniyede tanıyalım, sonra kısa bir <b>öğretici maç</b> oynayalım (≈4 dk). Her adımda ödül var; sonunda <b>Ahşap Tahta + 10.000 Metro + 200 Elmas + 10 Bilet</b>!',
+      text:'Merhaba <b>' + esc(nick()) + '</b>! Önce ana ekranı 30 saniyede tanıyalım, sonra kısa bir <b>öğretici maç</b> oynayalım (≈4 dk). Her adımda ödül var; sonunda <b>Ahşap Tahta + 10.000 Metro + 10 Bilet</b>!',
       btn:[{l:'Sonra', s:1, fn:function(){ show(null); toast('📘 Öğreticiye Ayarlar → Öğretici\'den ulaşabilirsin'); }}, {l:'BAŞLAYALIM', fn:function(){ tour(0, function(){ show(null); askMatch(); }); }}]});
   }
   function askMatch(){
@@ -391,7 +391,7 @@
   }
   setInterval(function(){
     try{ if(T || CUR) return; var d = st(); if(d.off || d.fin) return;
-      if(!lobbyOn()) { W.__mcTutSeen = 0; return; }
+      if(!lobbyOn() || $('#mcAuth.show') || $('#mcRjAsk') || $('#mcSplash')) { W.__mcTutSeen = 0; return; }   /* 1312: giriş/karakter ekranı açıkken bekle */
       if(!W.__mcTutSeen) W.__mcTutSeen = Date.now();
       if(Date.now() - W.__mcTutSeen > 2500 && !$('.modal[style*="flex"]')) welcome();
     }catch(e){}

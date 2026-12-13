@@ -125,7 +125,7 @@
       try{ ref.child('dc/' + uid()).onDisconnect().set(Date.now()); }catch(e){} }
     schedule(); hb(); }
   function stopAll(){ if(G){ G.dead = true; rjClear(); clearTimeout(G.botT); clearTimeout(G.tickT); (G.offs || []).forEach(function(f){ try{ f(); }catch(e){} });
-      try{ if(G.online && !G.S.over && !G.left) DB().ref('ludoR/' + G.code + '/a').push({t:'q', by:G.me}); }catch(e){}
+      try{ if(G.online && !G.left && (!G.S.over || G.rq)) DB().ref('ludoR/' + G.code + '/a').push({t:'q', by:G.me}); }catch(e){}
       try{ if(G.online) DB().ref('ludoR/' + G.code + '/dc/' + uid()).onDisconnect().cancel(); }catch(e){} }
     G = null; }
   function send(a){ if(!G) return; if(G.online){ DB().ref('ludoR/' + G.code + '/a').push(a).catch(function(){ toast('❌ Bağlantı sorunu, tekrar dene.'); }); } else { var g = G; setTimeout(function(){ if(G === g) apply(a); }, 0); } }
@@ -134,11 +134,16 @@
   function apply(a){ var g = G; if(!g) return; var S = g.S;
     if(a.t === 'ch'){ chRecv(a); return; }
     if(a.t === 'gf'){ gfRecv(a); return; }
-    if(a.t === 'ra'){ if(!S.over || g.rq) return; g.rq = {by:a.by, acc:{}}; g.rq.acc[a.by] = 1; render(); rqCheck(); return; }
-    if(a.t === 'rk'){ if(!g.rq) return; g.rq.acc[a.by] = 1; render(); rqCheck(); return; }
-    if(a.t === 'rx'){ if(!g.rq) return; toast('❌ ' + seatName(a.by) + ' tekrar oynamak istemedi'); g.rq = null; render(); return; }
-    if(a.t === 'n'){ g.rq = null; g.S = newState(a.seed); g.turnAt = Date.now(); [].forEach.call(stg().querySelectorAll('.ov'), function(o){ o.remove(); }); g.ui = {}; g.pend = false; render(); schedule(); return; }
-    if(a.t === 'q'){ if(S.gone[a.by]) return; S.gone[a.by] = 1;
+    if(a.t === 'ra'){ if(!S.over || g.rq) return; g.rq = {by:a.by, acc:{}, no:{}, t0:Date.now()}; g.rq.acc[a.by] = 1; render(); rqCheck(); return; }
+    if(a.t === 'rk'){ if(!g.rq) return; g.rq.acc[a.by] = 1; delete g.rq.no[a.by]; render(); rqCheck(); return; }
+    if(a.t === 'rx'){ if(!g.rq) return; g.rq.no[a.by] = 1; if(a.by !== g.me) toast('❌ ' + seatName(a.by) + ' tekrar oynamak istemedi'); render(); return; }
+    if(a.t === 'n'){ var bl = a.bots || [];
+      if(bl.indexOf(g.me) >= 0){ toast('🔁 Masa yeni oyuna başladı — sen katılmadın.'); g.rq = null; setTimeout(leave, 200); return; }
+      /* 1312: önceki oyunda çıkanlar + kabul etmeyenler yeni oyunda bot oynar (kurucu kaybolup oyun donmasın) */
+      var gone0 = {}; Object.keys(S.gone || {}).forEach(function(k){ gone0[k] = 1; }); bl.forEach(function(i){ gone0[i] = 1; });
+      g.rq = null; g.S = newState(a.seed); Object.keys(gone0).forEach(function(k){ g.S.gone[k] = 1; }); g.turnAt = Date.now(); [].forEach.call(stg().querySelectorAll('.ov'), function(o){ o.remove(); }); g.ui = {}; g.pend = false; render(); schedule(); return; }
+    if(a.t === 'q'){ if(g.rq && S.over && a.by === g.rq.by && a.by !== g.me){ g.rq = null; toast('🚪 ' + seatName(a.by) + ' masadan ayrıldı'); } if(g.rq && S.over) g.rq.no[a.by] = 1;
+      if(S.gone[a.by]) return; S.gone[a.by] = 1;
       if(a.by === g.me){ g.left = true; return; }
       var alive = 0; g.pl.forEach(function(p, i){ if(p && !p.b && !S.gone[i]) alive++; });
       toast('🚪 ' + seatName(a.by) + (a.rs ? ' teslim oldu' : ' oyundan çıktı') + (S.n > 2 && !S.over ? ' — yerine bot oynayacak' : ''));
@@ -165,10 +170,23 @@
 
   /* ---------- tekrar oyna isteği (tavladaki gibi) ---------- */
   function humans(g, others){ var r = []; g.pl.forEach(function(p, i){ if(p && !p.b && !(g.S.gone && g.S.gone[i]) && !(g.dc && g.dc[i]) && (!others || i !== g.me)) r.push(i); }); return r; }
-  function rqCheck(){ var g = G; if(!g || !g.rq) return; var all = humans(g, false).every(function(i){ return g.rq.acc[i]; }); if(all && amHost()) send({t:'n', seed:(Math.random() * 2147483647) | 0}); }
-  function rqHtml(){ var g = G; if(!g || !g.rq || !g.S.over) return ''; var mine = !!g.rq.acc[g.me], wait = humans(g, false).filter(function(i){ return !g.rq.acc[i]; }).map(function(i){ return esc(seatName(i)); });
-    return '<div class="ov egRq"><div class="bx"><h3 style="font-size:22px">🔁 TEKRAR OYNA</h3><p>' + (g.rq.by === g.me ? 'İsteğin gönderildi' : esc(seatName(g.rq.by)) + ' tekrar oynamak istiyor') + '</p>' + (wait.length ? '<p style="font-size:12px;color:#c7d2fe">Bekleniyor: ' + wait.join(', ') + '</p>' : '') +
-      '<div class="row">' + (mine ? '<button type="button" class="bt s" disabled>⏳ Bekleniyor…</button>' : '<button type="button" class="bt s" data-a="rqN">REDDET</button><button type="button" class="bt g" data-a="rqY">KABUL ET</button>') + '</div></div></div>'; }
+  /* 1312: tekrar oyna isteği — 15 sn, koltuk durumları, kabul etmeyen/süresi dolan yerine bot seçeneği */
+  var RQ_MS = 15000;
+  function rqLeft(){ var g = G; return g && g.rq ? Math.max(0, Math.ceil((g.rq.t0 + RQ_MS - Date.now()) / 1000)) : 0; }
+  function rqCheck(){ var g = G; if(!g || !g.rq) return; var all = humans(g, false).every(function(i){ return g.rq.acc[i]; }); if(all && g.me === g.rq.by){ g.rq.sent = 1; send({t:'n', seed:(Math.random() * 2147483647) | 0}); } }
+  function rqHtml(){ var g = G; if(!g || !g.rq || !g.S.over) return ''; var rq = g.rq, mine = !!rq.acc[g.me], left = rqLeft(), out = !left;
+    var chips = g.pl.map(function(p, i){ if(!p) return ''; var bot = isBot(i), st = bot ? 'b' : (rq.acc[i] ? 'y' : (rq.no[i] || out ? 'n' : 'w'));
+      return '<span class="egRqC ' + st + '">' + ({y:'✅', n:'❌', w:'⏳', b:'🤖'}[st]) + ' ' + esc(seatName(i)) + '</span>'; }).join('');
+    var miss = humans(g, false).filter(function(i){ return !rq.acc[i]; }), fail = miss.length && (out || miss.some(function(i){ return rq.no[i]; }));
+    var btn;
+    if(rq.by === g.me){ btn = fail ? '<button type="button" class="bt s" data-a="home">LOBİYE DÖN</button><button type="button" class="bt g" data-a="rqBot">🤖 YERİNE BOT KOY, BAŞLA</button>' : '<button type="button" class="bt s" disabled>⏳ Cevaplar bekleniyor…</button>'; }
+    else if(mine) btn = '<button type="button" class="bt s" disabled>⏳ ' + esc(seatName(rq.by)) + ' başlatacak…</button>';
+    else if(rq.no[g.me] || out) btn = '<button type="button" class="bt s" data-a="home">ÇIKIŞ</button>';
+    else btn = '<button type="button" class="bt s" data-a="rqN">REDDET</button><button type="button" class="bt g" data-a="rqY">KABUL ET</button>';
+    return '<div class="ov egRq"><div class="bx"><h3 style="font-size:22px">🔁 TEKRAR OYNA</h3><p>' + (rq.by === g.me ? 'İsteğin masadaki herkese gönderildi' : esc(seatName(rq.by)) + ' tekrar oynamak istiyor') + '</p>' +
+      '<div class="egRqS">' + chips + '</div>' + (left ? '<p class="egRqT">⏳ <b>' + left + '</b> sn</p>' : '<p class="egRqT">Süre doldu</p>') +
+      '<div class="row">' + btn + '</div></div></div>'; }
+  setInterval(function(){ var g = G; if(!g || !g.rq || !g.S || !g.S.over) return; var o = stg().querySelector('.egRq'); var h = rqHtml(); if(!o || o.__h === h) return; var t = document.createElement('div'); t.innerHTML = h; var n = t.firstChild; n.__h = h; o.parentNode.replaceChild(n, o); }, 1000);
   /* ---------- toplu kupa (sadece oyuncunun kendisi görür) ---------- */
   function cupKey(){ return 'mc_egcup_v1_' + (uid() || 'guest'); }
   function cupLoad(){ var d = null; try{ d = JSON.parse(localStorage.getItem(cupKey()) || 'null'); }catch(e){} if(!d || typeof d !== 'object') d = {t:0, g:{}}; if(!d.g) d.g = {}; return d; }
@@ -210,6 +228,7 @@
       if(a === 'again'){ if(!g) return; var hum = humans(g, true); if(!g.online || !hum.length){ send({t:'n', seed:(Math.random() * 2147483647) | 0}); return; } if(g.rq){ toast('⏳ İstek zaten gönderildi'); return; } send({t:'ra', by:g.me}); return; }
       if(a === 'rqY'){ if(g && g.rq) send({t:'rk', by:g.me}); return; }
       if(a === 'rqN'){ if(g && g.rq) send({t:'rx', by:g.me}); return; }
+      if(a === 'rqBot'){ if(g && g.rq && g.rq.by === g.me){ var bl = humans(g, false).filter(function(i){ return !g.rq.acc[i]; }); send({t:'n', seed:(Math.random() * 2147483647) | 0, bots:bl}); } return; }
       if(a === 'vsp'){ try{ monocityVoice.sp(); }catch(er){} setTimeout(render, 150); return; }
       if(a === 'vmic'){ try{ monocityVoice.mic(); }catch(er){} setTimeout(render, 600); return; }
       if(a === 'df'){ if(g && g.mod.defter){ var od = stg().querySelector('.egDfO'); if(od){ od.remove(); return; } var dv = document.createElement('div'); dv.className = 'ov egDfO'; dv.innerHTML = '<div class="bx"><h3 style="font-size:22px">📒 DEFTER</h3>' + g.mod.defter(g.S, g.me) + '<div class="row"><button type="button" class="bt s" data-a="dfX">KAPAT</button></div></div>'; stg().appendChild(dv); } return; }
@@ -635,6 +654,7 @@
   '#egG .egTb.g2 .grp .egT.xs{width:17px;height:25px}#egG .egTb.g2 .grp .egT.xs b{font-size:10px;margin-top:2px}#egG .egTb.g3 .grp .egT.xs{width:15px;height:22px}#egG .egTb.g3 .grp .egT.xs b{font-size:9px;margin-top:2px}#egG .egTb.g3 .grp .egT.xs i{display:none}',
   '#egG>.egCh .hs{max-height:120px;overflow-y:auto;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.08);font:700 12px Arial;color:#e2e8f0;display:flex;flex-direction:column;gap:3px}#egG>.egCh .hs b{color:#ffd36b}#egG>.egCh .hs .me b{color:#7dd3fc}#egG>.egCh .hs i{color:#64748b;font-style:normal}',
   '#egG .egRq{z-index:26}#egG .egWt{z-index:24}',
+  '#egG .egRqS{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}#egG .egRqC{padding:4px 9px;border-radius:999px;font:900 12px Arial;background:rgba(255,255,255,.1);color:#e5e7eb}#egG .egRqC.y{background:rgba(34,197,94,.25)}#egG .egRqC.n{background:rgba(239,68,68,.25)}#egG .egRqC.w{background:rgba(250,204,21,.18)}#egG .egRqT{font:900 13px Arial;color:#fde68a;margin:2px 0 6px}',
   '#egG .egCdW{position:absolute;left:790px;top:96px;transform:translateX(-50%);z-index:9;display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}#egG .egCdW small{font:900 10px Arial;letter-spacing:1.5px;color:#ffd36b}#egG .egCd{width:62px;height:62px;border-radius:50%;background:rgba(0,0,0,.6);border:3px solid #ffd36b;box-shadow:0 0 14px rgba(255,211,107,.55);color:#ffd36b;font:900 36px/56px Arial;text-align:center;animation:egCdP 1s ease-out infinite}@keyframes egCdP{0%{transform:scale(1.35);opacity:.3}30%{transform:scale(1);opacity:1}100%{transform:scale(.94)}}',
   '#egG .egC.dIn{animation:egDIn .45s ease-out}@keyframes egDIn{0%{transform:translate(60px,-30px) rotateY(90deg);opacity:.2}60%{transform:translate(0,0) rotateY(90deg)}100%{transform:none;opacity:1}}',
   'html body #mcLobby2>.egOpt{position:absolute;z-index:20;display:flex;align-items:center;gap:4px}html body #mcLobby2>.egOpt button{height:80%;min-height:24px;padding:0 10px;border-radius:9px;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#cbd5e1;font:900 11px Arial;cursor:pointer}',
